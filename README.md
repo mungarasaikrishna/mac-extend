@@ -9,7 +9,7 @@ Use a 2017 Retina 4K iMac as a second display for a MacBook Pro over a direct Th
 - A MacBook Pro for sharing and a Mac running the receiver. The original setup used an Apple silicon MacBook Pro and a 2017 Intel iMac running macOS Ventura.
 - macOS 14 or later on the MacBook and macOS 13 or later on the receiver.
 - A direct Thunderbolt 3 cable between the Macs.
-- A copy of Mac Extend on each Mac. Use a compatible packaged build or [build the app from source](#build-from-source).
+- The same universal Mac Extend app on both Macs. Use a packaged build or [build the app from source](#build-from-source).
 
 ## Connect both Macs
 
@@ -25,6 +25,8 @@ Use a 2017 Retina 4K iMac as a second display for a MacBook Pro over a direct Th
 
 For later sessions, use **Start Sharing** on the MacBook, then **Connect** on the iMac. Bonjour discovers the MacBook over Thunderbolt, even if its IP changed. The manual address checkbox is available for troubleshooting.
 
+The receiver keeps the iMac awake while it displays the MacBook desktop. Normal idle behavior resumes when the stream ends or the receiver closes.
+
 Click **Stop** on the MacBook before closing the app. If a window stays on the virtual desktop, start sharing again and move the window back to the MacBook before stopping.
 
 ### Resolution and text size
@@ -37,20 +39,28 @@ On the MacBook, click **Screen Recording… → Open Settings** to grant access.
 
 ## Build from source
 
-From the repository root on each Mac, using Apple’s Swift tools:
+Build once from the repository root using Apple’s Swift tools, then copy the resulting **Mac Extend.app** to both Macs. The app runs natively on Apple silicon and Intel.
 
 ```sh
-swift build -c release
-app="Mac Extend.app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp "$(swift build -c release --show-bin-path)/display-prototype" "$app/Contents/MacOS/iMacExtendedDisplay"
-cp macOS/Info.plist "$app/Contents/Info.plist"
-cp macOS/AppIcon.icns "$app/Contents/Resources/"
-codesign --force --sign - "$app"
-open "$app"
+(
+  set -e
+  swift build -c release --arch arm64 --scratch-path .build/arm64
+  swift build -c release --arch x86_64 --scratch-path .build/x86_64
+  arm_dir=$(swift build -c release --arch arm64 --scratch-path .build/arm64 --show-bin-path)
+  intel_dir=$(swift build -c release --arch x86_64 --scratch-path .build/x86_64 --show-bin-path)
+
+  app="Mac Extend.app"
+  executable="$app/Contents/MacOS/iMacExtendedDisplay"
+  mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+  lipo -create "$arm_dir/display-prototype" "$intel_dir/display-prototype" -output "$executable"
+  lipo -archs "$executable"
+  cp macOS/Info.plist "$app/Contents/Info.plist"
+  cp macOS/AppIcon.icns "$app/Contents/Resources/"
+  codesign --force --sign - "$app"
+)
 ```
 
-This builds for the Mac you run it on. A build for Apple silicon and Intel can combine the two executables into one universal app. See the [architecture notes](ARCHITECTURE.md#build-and-check) for diagnostics.
+See the [architecture notes](ARCHITECTURE.md#build-and-check) for diagnostics.
 
 ## How it works
 

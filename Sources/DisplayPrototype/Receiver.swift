@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import CoreMedia
+import IOKit.pwr_mgt
 import Network
 
 private final class ReceiverWindow: NSWindow {
@@ -25,6 +26,10 @@ private final class ReceiverController: NSObject, NSWindowDelegate {
     private let link: WiredLink
     private let queue = DispatchQueue(label: "iMacExtendedDisplay.Receiver")
     private var active: PeerConnection?
+    private var displayActivity: NSObjectProtocol?
+    private var userActivity: IOPMAssertionID = 0
+    private var userActivityTimer: Timer?
+    private var isStopping = false
 
     init(link: WiredLink, connect: Bool) throws {
         self.link = link
@@ -139,6 +144,7 @@ private final class ReceiverController: NSObject, NSWindowDelegate {
             }
             connection.cancel()
             DispatchQueue.main.async {
+                self.endDisplayActivity()
                 self.video.flushAndRemoveImage()
                 let next = self.listener == nil ? "Restart the receiver to reconnect." : "Waiting for MacBook Pro…"
                 self.showStatus("\(message)  \(next)")
@@ -163,14 +169,18 @@ private final class ReceiverController: NSObject, NSWindowDelegate {
             let deadline = ProcessInfo.processInfo.systemUptime + 2
             while true {
                 let presented = try DispatchQueue.main.sync {
+                    guard !isStopping else { throw WiredLinkError.disconnected }
                     if video.status == .failed {
                         throw video.error ?? VideoWireError.invalidFrame
                     }
                     guard video.isReadyForMoreMediaData else { return false }
                     video.enqueue(sample)
                     status.isHidden = true
-                    if firstFrame, window.isKeyWindow, !window.styleMask.contains(.fullScreen) {
-                        window.toggleFullScreen(nil)
+                    if firstFrame {
+                        beginDisplayActivity()
+                        if window.isKeyWindow, !window.styleMask.contains(.fullScreen) {
+                            window.toggleFullScreen(nil)
+                        }
                     }
                     return true
                 }
@@ -183,7 +193,41 @@ private final class ReceiverController: NSObject, NSWindowDelegate {
         }
     }
 
+    private func beginDisplayActivity() {
+        displayActivity = ProcessInfo.processInfo.beginActivity(
+            options: .idleDisplaySleepDisabled, reason: "Mac Extend is displaying the MacBook desktop"
+        )
+        declareUserActivity()
+        // Refresh the short-lived user activity assertion for the idle screen saver.
+        let timer = Timer(timeInterval: 4, repeats: true) { [weak self] _ in
+            self?.declareUserActivity()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        userActivityTimer = timer
+    }
+
+    private func declareUserActivity() {
+        IOPMAssertionDeclareUserActivity(
+            "Mac Extend receiver" as CFString, kIOPMUserActiveLocal, &userActivity
+        )
+    }
+
+    private func endDisplayActivity() {
+        userActivityTimer?.invalidate()
+        userActivityTimer = nil
+        if userActivity != 0 {
+            IOPMAssertionRelease(userActivity)
+            userActivity = 0
+        }
+        if let displayActivity {
+            ProcessInfo.processInfo.endActivity(displayActivity)
+            self.displayActivity = nil
+        }
+    }
+
     func stop() {
+        isStopping = true
+        endDisplayActivity()
         listener?.cancel()
         queue.sync { active?.cancel() }
         window.orderOut(nil)
