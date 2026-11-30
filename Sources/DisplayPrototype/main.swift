@@ -85,6 +85,14 @@ if let value = takeOption("--resolution", from: &commandArguments) {
     }
     resolution = requested
 }
+let audioFlags = commandArguments.filter { $0 == "--play-audio" }
+let playAudio = !audioFlags.isEmpty
+if playAudio {
+    guard audioFlags.count == 1, ["--send", "--send-listen"].contains(commandArguments[0]) else {
+        fail("Append --play-audio to a sender command.")
+    }
+    commandArguments.removeAll { $0 == "--play-audio" }
+}
 let arguments = commandArguments
 if arguments == ["--check-pairing"] {
     do {
@@ -222,7 +230,7 @@ do {
                         if streamRequested {
                             state.result = .success(try await checkStream(
                                 displayID: id, width: streamWidth, height: streamHeight, link: wiredLink,
-                                listen: sendListening
+                                listen: sendListening, playAudio: playAudio
                             ))
                         } else {
                             state.result = .success(try await checkCapture(

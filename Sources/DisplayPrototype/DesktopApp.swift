@@ -5,7 +5,7 @@ import Network
 
 private final class DesktopApp: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
     private let window = NSWindow(
-        contentRect: NSRect(x: 0, y: 0, width: 540, height: 550),
+        contentRect: NSRect(x: 0, y: 0, width: 540, height: 580),
         styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false
     )
     private let role = NSPopUpButton()
@@ -18,6 +18,7 @@ private final class DesktopApp: NSObject, NSApplicationDelegate, NSTextFieldDele
     private let sizeRow = NSStackView()
     private let resolutionChoice = NSPopUpButton()
     private let resolutionRow = NSStackView()
+    private let playAudio = NSButton(checkboxWithTitle: "Play audio on iMac", target: nil, action: nil)
     private let pairButton = NSButton()
     private let pairStatus = NSTextField(labelWithString: "")
     private let status = NSTextField(wrappingLabelWithString: "")
@@ -94,6 +95,10 @@ private final class DesktopApp: NSObject, NSApplicationDelegate, NSTextFieldDele
         resolutionRow.addArrangedSubview(NSTextField(labelWithString: "Resolution"))
         resolutionRow.addArrangedSubview(resolutionChoice)
 
+        playAudio.state = UserDefaults.standard.bool(forKey: "playAudioOnIMac") ? .on : .off
+        playAudio.target = self
+        playAudio.action = #selector(changeAudio)
+
         pairButton.title = "Pair Macs…"
         pairButton.target = self
         pairButton.action = #selector(togglePairing)
@@ -120,7 +125,7 @@ private final class DesktopApp: NSObject, NSApplicationDelegate, NSTextFieldDele
         let pairingFiles = row([importButton, exportButton])
         let panel = NSStackView(views: [
             row([title, versionLabel]), row([NSTextField(labelWithString: "This Mac"), role]),
-            row([localAddress, refresh]), manualAddress, addressRow, sizeRow, resolutionRow,
+            row([localAddress, refresh]), manualAddress, addressRow, sizeRow, resolutionRow, playAudio,
             separator, pairing, pairingFiles, recordingRow, status, action
         ])
         panel.orientation = .vertical
@@ -216,6 +221,7 @@ private final class DesktopApp: NSObject, NSApplicationDelegate, NSTextFieldDele
         address.stringValue = UserDefaults.standard.string(forKey: addressPreference) ?? ""
         sizeRow.isHidden = !isSender
         resolutionRow.isHidden = !isSender
+        playAudio.isHidden = !isSender
         status.stringValue = isSender
             ? "Start sharing here first, then connect on the iMac."
             : "Start sharing on the MacBook, then click Connect here."
@@ -231,6 +237,10 @@ private final class DesktopApp: NSObject, NSApplicationDelegate, NSTextFieldDele
         UserDefaults.standard.set(resolution.rawValue, forKey: "videoResolution")
     }
 
+    @objc private func changeAudio() {
+        UserDefaults.standard.set(playAudio.state == .on, forKey: "playAudioOnIMac")
+    }
+
     @objc private func refreshConnection() {
         localAddress.stringValue = bridge.map { "Your Thunderbolt IP  \($0.1)" } ?? "Thunderbolt IP unavailable"
         let hasKey = availableKey() != nil
@@ -241,6 +251,7 @@ private final class DesktopApp: NSObject, NSApplicationDelegate, NSTextFieldDele
         role.isEnabled = idle
         spacing.isEnabled = idle
         resolutionChoice.isEnabled = idle
+        playAudio.isEnabled = idle
         manualAddress.isEnabled = idle
         addressRow.isHidden = manualAddress.state != .on
         address.isEnabled = idle
@@ -482,6 +493,7 @@ private final class DesktopApp: NSObject, NSApplicationDelegate, NSTextFieldDele
             let resolution = VideoResolution.allCases[resolutionChoice.indexOfSelectedItem]
             let textSize = ["standard", "large", "extra-large"][spacing.indexOfSelectedItem]
             task.arguments?.append(contentsOf: ["--text-size", textSize, "--resolution", resolution.rawValue])
+            if playAudio.state == .on { task.arguments?.append("--play-audio") }
         }
         let pipe = Pipe()
         task.standardOutput = pipe

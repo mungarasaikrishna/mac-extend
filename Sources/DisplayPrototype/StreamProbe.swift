@@ -13,6 +13,7 @@ private final class StreamProbe: NSObject, SCStreamOutput, SCStreamDelegate {
     private let lock = NSLock()
     private var accepting = true
     private var pending = 0
+    private var pendingAudio = 0
     private var received = 0
     private var encoded = 0
     private var dropped = 0
@@ -36,6 +37,10 @@ private final class StreamProbe: NSObject, SCStreamOutput, SCStreamDelegate {
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer,
                 of type: SCStreamOutputType) {
+        if type == .audio, let connection {
+            sendAudio(sample, over: connection)
+            return
+        }
         guard type == .screen, let image = CMSampleBufferGetImageBuffer(sample),
               let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false)
                 as? [[SCStreamFrameInfo: Any]],
@@ -64,6 +69,31 @@ private final class StreamProbe: NSObject, SCStreamOutput, SCStreamDelegate {
         }
         if result != noErr {
             record(status: result, flags: [], output: nil)
+        }
+    }
+
+    private func sendAudio(_ sample: CMSampleBuffer, over connection: PeerConnection) {
+        lock.lock()
+        guard accepting, failure == nil, pendingAudio < 3 else {
+            lock.unlock()
+            return
+        }
+        pendingAudio += 1
+        lock.unlock()
+
+        sendQueue.async { [weak self] in
+            guard let self else { return }
+            let sendError: Error?
+            do {
+                try connection.sendFrame(AudioWire.pack(sample))
+                sendError = nil
+            } catch {
+                sendError = error
+            }
+            lock.lock()
+            pendingAudio -= 1
+            if let sendError { failure = sendError }
+            lock.unlock()
         }
     }
 
@@ -140,7 +170,7 @@ private final class StreamProbe: NSObject, SCStreamOutput, SCStreamDelegate {
 
 @MainActor
 func checkStream(displayID: CGDirectDisplayID, width: Int, height: Int,
-                 link: WiredLink? = nil, listen: Bool = false) async throws -> String {
+                 link: WiredLink? = nil, listen: Bool = false, playAudio: Bool = false) async throws -> String {
     try Task.checkCancellation()
     let connection: PeerConnection?
     if let link, listen {
@@ -166,8 +196,17 @@ func checkStream(displayID: CGDirectDisplayID, width: Int, height: Int,
     configuration.queueDepth = 3
     configuration.showsCursor = true
 
+    if playAudio {
+        configuration.capturesAudio = true
+        configuration.sampleRate = Int(AudioWire.sampleRate)
+        configuration.channelCount = Int(AudioWire.channels)
+        configuration.excludesCurrentProcessAudio = true
+    }
     let stream = SCStream(filter: filter, configuration: configuration, delegate: probe)
     try stream.addStreamOutput(probe, type: .screen, sampleHandlerQueue: probe.queue)
+    if playAudio {
+        try stream.addStreamOutput(probe, type: .audio, sampleHandlerQueue: probe.queue)
+    }
     try await stream.startCapture()
     do {
         if let connection {

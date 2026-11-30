@@ -55,7 +55,9 @@
             descriptor.sizeInMillimeters = CGSizeMake(476, 268);
             descriptor.vendorID = 505;
             descriptor.productID = 1;
-            descriptor.serialNum = arc4random_uniform(INT32_MAX) + 1;
+            // Keep the identity stable for each mode so macOS restores its arrangement.
+            // Separate identities prevent macOS from restoring a different mode's settings.
+            descriptor.serialNum = (1U << 30) | (width << 15) | (height << 1) | (hiDPI ? 1U : 0U);
             if ([descriptor respondsToSelector:@selector(setSerialNumber:)]) {
                 descriptor.serialNumber = descriptor.serialNum;
             }

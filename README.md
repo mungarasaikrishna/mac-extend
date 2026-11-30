@@ -23,11 +23,17 @@ Use a 2017 Retina 4K iMac as a second display for a MacBook Pro over a direct Th
 4. On the MacBook, choose your resolution and text size, then click **Start Sharing**. Allow Screen Recording for Mac Extend if prompted and reopen it if macOS asks. Allow Local Network access if macOS prompts on either Mac.
 5. When the MacBook says **Ready**, click **Connect** on the iMac. On the MacBook, open **System Settings → Displays → Arrange** to position the virtual display on the same side as the physical iMac. Drag a window across to try it.
 
+After updating, arrange the display once in System Settings. macOS can then reuse that arrangement when you reconnect. If changing resolution or text size creates a different virtual display mode, arrange that mode once as well.
+
 For later sessions, use **Start Sharing** on the MacBook, then **Connect** on the iMac. Bonjour discovers the MacBook over Thunderbolt, even if its IP changed. The manual address checkbox is available for troubleshooting.
 
 The receiver keeps the iMac awake while it displays the MacBook desktop. Normal idle behavior resumes when the stream ends or the receiver closes.
 
 Click **Stop** on the MacBook before closing the app. If a window stays on the virtual desktop, start sharing again and move the window back to the MacBook before stopping.
+
+### Play audio on the iMac
+
+Install this build on both Macs. On the MacBook, enable **Play audio on iMac** before clicking **Start Sharing**, then connect from the iMac. Mac Extend plays the captured MacBook audio through the iMac’s current sound output. Leave the MacBook’s media app volume up and lower the MacBook’s speaker volume if you only want to hear the iMac.
 
 ### Resolution and text size
 

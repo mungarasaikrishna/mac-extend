@@ -161,8 +161,15 @@ private final class ReceiverController: NSObject, NSWindowDelegate {
 
     private func receive(_ connection: PeerConnection) throws {
         var sequence: Int64 = 0
+        var audio: ReceiverAudio?
         while true {
-            let sample = try VideoWire.unpack(connection.receiveFrame(), sequence: sequence)
+            let packet = try connection.receiveFrame()
+            if packet.first == AudioWire.packetType {
+                if audio == nil { audio = try ReceiverAudio() }
+                try audio?.enqueue(packet)
+                continue
+            }
+            let sample = try VideoWire.unpack(packet, sequence: sequence)
             let firstFrame = sequence == 0
             sequence += 1
             VideoWire.setAttachment(kCMSampleAttachmentKey_DisplayImmediately, on: sample)
